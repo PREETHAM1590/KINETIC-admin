@@ -1,19 +1,14 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/components/AuthProvider'
 import { KineticCard } from '@/components/KineticCard'
 import { StatCard } from '@/components/StatCard'
 import { AlertCard } from '@/components/AlertCard'
-import {
-  subscribeToMembers,
-  subscribeToTrainers,
-  subscribeToBookings,
-} from '@/lib/firestore'
+import { useGymData } from '@/hooks/useGymData'
 import { getAtRiskMembers, getExpiringMembers } from '@/lib/analytics'
 import { formatDate } from '@/lib/utils'
-import type { Member, Trainer, Booking } from '@/types'
 import { Users, IndianRupee, Calendar, Dumbbell, AlertTriangle, UserPlus, CalendarPlus, Wallet, Clock } from 'lucide-react'
 
 // ─── Skeleton ─────────────────────────────────────────────────────────────────
@@ -47,62 +42,15 @@ function DashboardSkeleton() {
 export default function DashboardPage() {
   const { user } = useAuth()
   const router = useRouter()
+  const { members, trainers, bookings, isLoading, error } = useGymData()
 
-  const [members, setMembers] = useState<Member[]>([])
-  const [trainers, setTrainers] = useState<Trainer[]>([])
-  const [bookings, setBookings] = useState<Booking[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!user?.gymId) return
-
-    let membersLoaded = false
-    let trainersLoaded = false
-    let bookingsLoaded = false
-
-    function checkAllLoaded() {
-      if (membersLoaded && trainersLoaded && bookingsLoaded) setLoading(false)
-    }
-
-    const unsubMembers = subscribeToMembers(user.gymId, (data) => {
-      setMembers(data)
-      membersLoaded = true
-      checkAllLoaded()
-    })
-
-    const unsubTrainers = subscribeToTrainers(user.gymId, (data) => {
-      setTrainers(data)
-      trainersLoaded = true
-      checkAllLoaded()
-    })
-
-    const unsubBookings = subscribeToBookings(user.gymId, (data) => {
-      setBookings(data)
-      bookingsLoaded = true
-      checkAllLoaded()
-    })
-
-    return () => {
-      unsubMembers()
-      unsubTrainers()
-      unsubBookings()
-    }
-  }, [user?.gymId])
-
-  if (loading) return <DashboardSkeleton />
+  if (isLoading) return <DashboardSkeleton />
 
   if (error) {
     return (
       <div className="p-6 flex flex-col items-center justify-center min-h-64 gap-4">
         <AlertTriangle className="w-10 h-10 text-red-400" />
         <p className="text-[#f4f4f5] font-semibold">{error}</p>
-        <button
-          onClick={() => { setError(null); setLoading(true) }}
-          className="px-4 py-2 bg-[#27272a] text-[#f4f4f5] rounded-lg text-sm hover:bg-[#3f3f46] transition-colors"
-        >
-          Retry
-        </button>
       </div>
     )
   }

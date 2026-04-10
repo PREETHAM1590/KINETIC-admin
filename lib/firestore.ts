@@ -264,10 +264,10 @@ export async function getNotificationPreferences(
   gymId: string,
   uid: string
 ): Promise<NotificationPreferences | null> {
-  const ref = doc(db, `gyms/${gymId}/adminUsers/${uid}/prefs/notifications`)
+  const ref = doc(db, `gyms/${gymId}/adminUsers/${uid}`)
   const snap = await getDoc(ref)
   if (!snap.exists()) return null
-  return snap.data() as NotificationPreferences
+  return (snap.data()?.notificationPreferences as NotificationPreferences) ?? null
 }
 
 export async function updateNotificationPreferences(

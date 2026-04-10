@@ -21,7 +21,8 @@ import { useAuth } from '@/components/AuthProvider'
 import { KineticCard } from '@/components/KineticCard'
 import { StatCard } from '@/components/StatCard'
 import { HeatmapChart } from '@/components/HeatmapChart'
-import { getAnalyticsRange, subscribeToMembers, subscribeToBookings } from '@/lib/firestore'
+import { getAnalyticsRange } from '@/lib/firestore'
+import { useGymData } from '@/hooks/useGymData'
 import {
   calculateMRR,
   getAtRiskMembers,
@@ -108,49 +109,18 @@ const CHART_TOOLTIP_STYLE: React.CSSProperties = {
 
 export default function AnalyticsPage() {
   const { user } = useAuth()
+  const { members, bookings } = useGymData()
   const [analyticsData, setAnalyticsData] = useState<DayAnalytics[]>([])
-  const [members, setMembers] = useState<Member[]>([])
-  const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
 
   useEffect(() => {
     if (!user?.gymId) return
-
-    let analyticsLoaded = false
-    let membersLoaded = false
-    const checkAllLoaded = () => {
-      if (analyticsLoaded && membersLoaded) setLoading(false)
-    }
-
     const { startDate, endDate } = getDateRange()
     getAnalyticsRange(user.gymId, startDate, endDate)
-      .then((data) => {
-        setAnalyticsData(data)
-        analyticsLoaded = true
-        checkAllLoaded()
-      })
-      .catch((err: Error) => {
-        setError(err.message)
-        analyticsLoaded = true
-        checkAllLoaded()
-      })
-
-    const unsubMembers = subscribeToMembers(user.gymId, (data) => {
-      setMembers(data)
-      membersLoaded = true
-      checkAllLoaded()
-    })
-
-    const unsubBookings = subscribeToBookings(user.gymId, (data) => {
-      setBookings(data)
-    })
-
-    return () => {
-      unsubMembers()
-      unsubBookings()
-    }
+      .then((data) => { setAnalyticsData(data); setLoading(false) })
+      .catch((err: Error) => { setError(err.message); setLoading(false) })
   }, [user?.gymId])
 
   // ─── Derived data ────────────────────────────────────────────────────────────
