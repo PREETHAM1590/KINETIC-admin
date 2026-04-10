@@ -1,6 +1,6 @@
 'use client'
 
-import React from 'react'
+import React, { useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from '@/components/AuthProvider'
@@ -36,6 +36,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter()
   const pathname = usePathname()
 
+  useEffect(() => {
+    if (!isLoading && !user) router.replace('/login')
+  }, [user, isLoading, router])
+
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#09090b]">
@@ -45,7 +49,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   if (!user) {
-    router.replace('/login')
     return null
   }
 
