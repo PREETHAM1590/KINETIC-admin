@@ -35,6 +35,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const { user, isLoading } = useAuth()
   const router = useRouter()
   const pathname = usePathname()
+  const [signOutError, setSignOutError] = React.useState<string | null>(null)
 
   useEffect(() => {
     if (!isLoading && !user) router.replace('/login')
@@ -58,8 +59,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   })
 
   async function handleSignOut() {
-    await signOut()
-    router.replace('/login')
+    setSignOutError(null)
+    try {
+      await signOut()
+      router.replace('/login')
+    } catch (err) {
+      // Server session was not cleared — do NOT navigate away. The user must
+      // retry or the session cookie will persist and authorise future requests.
+      setSignOutError(
+        err instanceof Error ? err.message : 'Sign out failed. Please try again.'
+      )
+    }
   }
 
   return (
@@ -105,6 +115,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               {user.displayName ?? user.email}
             </p>
           </div>
+          {signOutError && (
+            <p className="px-3 pb-2 text-xs text-red-400">{signOutError}</p>
+          )}
           <button
             onClick={handleSignOut}
             className="flex items-center gap-3 px-3 py-2.5 w-full rounded-lg text-sm font-medium text-[#71717a] hover:text-red-400 hover:bg-[#27272a] transition-colors"
