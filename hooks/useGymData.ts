@@ -1,51 +1,22 @@
-import { useState, useEffect, useRef } from 'react'
+import { useMemo } from 'react'
 import { useAuth } from '@/components/AuthProvider'
-import {
-  subscribeToMembers,
-  subscribeToTrainers,
-  subscribeToBookings,
-  subscribeToServices,
-} from '@/lib/firestore'
 import { getAtRiskMembers, getExpiringMembers, calculateMRR } from '@/lib/analytics'
-import type { Member, Trainer, ServiceItem, Booking } from '@/types'
+import { useMembersStream } from '@/hooks/useMembersStream'
+import { useTrainersStream } from '@/hooks/useTrainersStream'
+import { useServicesStream } from '@/hooks/useServicesStream'
+import { useBookingsStream } from '@/hooks/useBookingsStream'
+import { useConversationsStream } from '@/hooks/useConversationsStream'
+import {
+  collectStreamErrors,
+  getBlockingGymDataError,
+  isAnyStreamLoading,
+  type GymDataState,
+  type GymStats,
+  type GymStreamsState,
+} from '@/lib/gymData/contracts'
+import type { Booking, Member } from '@/types'
 
-interface GymStats {
-  activeMembers: number
-  expiringCount: number
-  atRiskCount: number
-  mrr: number
-  pendingBookings: number
-  todayBookings: number
-}
-
-interface GymDataState {
-  members: Member[]
-  trainers: Trainer[]
-  services: ServiceItem[]
-  bookings: Booking[]
-  stats: GymStats
-  isLoading: boolean
-  error: string | null
-}
-
-const DEFAULT_STATE: GymDataState = {
-  members: [],
-  trainers: [],
-  services: [],
-  bookings: [],
-  stats: {
-    activeMembers: 0,
-    expiringCount: 0,
-    atRiskCount: 0,
-    mrr: 0,
-    pendingBookings: 0,
-    todayBookings: 0,
-  },
-  isLoading: true,
-  error: null,
-}
-
-function computeStats(members: Member[], bookings: Booking[]): GymStats {
+export function computeGymStats(members: Member[], bookings: Booking[]): GymStats {
   const activeMembers = members.filter((m) => m.status === 'active')
   const todayStart = new Date()
   todayStart.setHours(0, 0, 0, 0)
@@ -62,68 +33,36 @@ function computeStats(members: Member[], bookings: Booking[]): GymStats {
 
 export function useGymData(): GymDataState {
   const { user } = useAuth()
-  const [members, setMembers] = useState<Member[]>([])
-  const [trainers, setTrainers] = useState<Trainer[]>([])
-  const [services, setServices] = useState<ServiceItem[]>([])
-  const [bookings, setBookings] = useState<Booking[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const gymId = user?.gymId ?? null
 
-  // Track which subscriptions have received their first snapshot
-  const loadedRef = useRef({ members: false, trainers: false, services: false, bookings: false })
-  const [allLoaded, setAllLoaded] = useState(false)
+  const members = useMembersStream(gymId)
+  const trainers = useTrainersStream(gymId)
+  const services = useServicesStream(gymId)
+  const bookings = useBookingsStream(gymId)
+  const conversations = useConversationsStream(gymId)
 
-  useEffect(() => {
-    if (!user?.gymId) {
-      setIsLoading(false)
-      return
-    }
+  const streams: GymStreamsState = {
+    members,
+    trainers,
+    services,
+    bookings,
+    conversations,
+  }
 
-    const gymId = user.gymId
-    loadedRef.current = { members: false, trainers: false, services: false, bookings: false }
+  const stats = useMemo(() => computeGymStats(members.data, bookings.data), [members.data, bookings.data])
+  const isLoading = isAnyStreamLoading(streams)
+  const streamErrors = collectStreamErrors(streams)
+  const error = getBlockingGymDataError(streams)
 
-    function checkAllLoaded() {
-      const { members: m, trainers: t, services: s, bookings: b } = loadedRef.current
-      if (m && t && s && b) setAllLoaded(true)
-    }
-
-    const unsubMembers = subscribeToMembers(gymId, (data) => {
-      setMembers(data)
-      loadedRef.current.members = true
-      checkAllLoaded()
-    })
-
-    const unsubTrainers = subscribeToTrainers(gymId, (data) => {
-      setTrainers(data)
-      loadedRef.current.trainers = true
-      checkAllLoaded()
-    })
-
-    const unsubServices = subscribeToServices(gymId, (data) => {
-      setServices(data)
-      loadedRef.current.services = true
-      checkAllLoaded()
-    })
-
-    const unsubBookings = subscribeToBookings(gymId, (data) => {
-      setBookings(data)
-      loadedRef.current.bookings = true
-      checkAllLoaded()
-    })
-
-    return () => {
-      unsubMembers()
-      unsubTrainers()
-      unsubServices()
-      unsubBookings()
-    }
-  }, [user?.gymId])
-
-  useEffect(() => {
-    if (allLoaded) setIsLoading(false)
-  }, [allLoaded])
-
-  const stats = computeStats(members, bookings)
-
-  return { members, trainers, services, bookings, stats, isLoading, error }
+  return {
+    members: members.data,
+    trainers: trainers.data,
+    services: services.data,
+    bookings: bookings.data,
+    conversations: conversations.data,
+    stats,
+    isLoading,
+    error,
+    streamErrors,
+  }
 }
