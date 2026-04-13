@@ -77,6 +77,16 @@ export interface Booking {
   createdAt: number
 }
 
+export interface ConversationThread {
+  id: string
+  memberId: string
+  trainerId: string
+  memberName?: string
+  lastMessage?: string
+  lastMessageAt: number
+  unreadCount: number
+}
+
 export interface DayAnalytics {
   date: string
   revenue: number
@@ -154,4 +164,32 @@ export interface HeatmapCell {
   day: number
   hour: number
   value: number
+}
+
+export interface UserConsentRecord {
+  analyticsEnabled: boolean
+  marketingEnabled: boolean
+  crashReportingEnabled: boolean
+  version: number
+  source?: string
+  updatedAt?: number | null
+}
+
+export interface DeletionStatusRecord {
+  status: string
+  runId?: string | null
+  backendClearedAt?: number | null
+  completedAt?: number | null
+  requiredClientSurfaces?: string[]
+  clientCleanup?: Record<string, unknown>
+}
+
+export interface DsarExportRecord {
+  id: string
+  uid: string
+  status: string
+  format: 'json' | 'csv'
+  requestedAt?: number | null
+  completedAt?: number | null
+  sizeBytes?: number | null
 }
