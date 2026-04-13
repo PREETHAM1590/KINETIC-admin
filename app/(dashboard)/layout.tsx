@@ -15,6 +15,7 @@ import {
   BarChart3,
   DoorOpen,
   Settings,
+  ShieldAlert,
   LogOut,
   Dumbbell,
   Loader2,
@@ -28,6 +29,7 @@ const navItems = [
   { href: '/services', label: 'Services', icon: Grid3X3 },
   { href: '/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/entry', label: 'Gym Entry', icon: DoorOpen },
+  { href: '/privacy', label: 'Privacy', icon: ShieldAlert },
   { href: '/settings', label: 'Settings', icon: Settings, ownerOnly: true },
 ]
 
