@@ -21,7 +21,8 @@ import { useAuth } from '@/components/AuthProvider'
 import { KineticCard } from '@/components/KineticCard'
 import { StatCard } from '@/components/StatCard'
 import { HeatmapChart } from '@/components/HeatmapChart'
-import { getAnalyticsRange } from '@/lib/firestore'
+import { StreakLeaderboard } from '@/components/StreakLeaderboard'
+import { getAnalyticsRange, getRecentAttendance } from '@/lib/firestore'
 import { useGymData } from '@/hooks/useGymData'
 import {
   calculateMRR,
@@ -81,21 +82,7 @@ function aggregateBookingsByService(bookings: Booking[]): { name: string; count:
     .slice(0, 10)
 }
 
-function generateMockAttendance(): { entryTime: number }[] {
-  const entries: { entryTime: number }[] = []
-  const now = Date.now()
-  const peakHours = [7, 8, 9, 17, 18, 19, 20]
-  for (let i = 0; i < 600; i++) {
-    const daysAgo = Math.floor(Math.random() * 30)
-    const hour = Math.random() < 0.6
-      ? peakHours[Math.floor(Math.random() * peakHours.length)]!
-      : Math.floor(6 + Math.random() * 16)
-    const date = new Date(now - daysAgo * 86_400_000)
-    date.setHours(hour, Math.floor(Math.random() * 60))
-    entries.push({ entryTime: date.getTime() })
-  }
-  return entries
-}
+// Attendance data is fetched from Firestore via getRecentAttendance
 
 const CHART_TOOLTIP_STYLE: React.CSSProperties = {
   backgroundColor: '#18181b',
@@ -153,9 +140,14 @@ export default function AnalyticsPage() {
 
   const topServices = useMemo(() => aggregateBookingsByService(bookings), [bookings])
 
-  const heatmapData = useMemo((): HeatmapCell[] => {
-    return buildHeatmapData(generateMockAttendance())
-  }, [])
+  const [heatmapData, setHeatmapData] = useState<HeatmapCell[]>([])
+
+  useEffect(() => {
+    if (!user?.gymId) return
+    getRecentAttendance(user.gymId, 30).then((entries) => {
+      setHeatmapData(buildHeatmapData(entries))
+    })
+  }, [user?.gymId])
 
   function sendReminder(member: Member) {
     setToast(`Reminder sent to ${member.name}`)
@@ -487,6 +479,11 @@ export default function AnalyticsPage() {
           </ResponsiveContainer>
         </KineticCard>
       </div>
+
+      {/* 9. Streak Leaderboard */}
+      <KineticCard>
+        <StreakLeaderboard members={members} />
+      </KineticCard>
     </div>
   )
 }

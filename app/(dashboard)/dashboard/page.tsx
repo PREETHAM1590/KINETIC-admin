@@ -75,7 +75,7 @@ export default function DashboardPage() {
   const atRiskMembers = getAtRiskMembers(members, 14)
 
   const sortedTrainers = [...trainers].sort(
-    (a, b) => b.clientIds.length - a.clientIds.length
+    (a, b) => (b.clientIds?.length ?? 0) - (a.clientIds?.length ?? 0)
   )
 
   const today = new Date()
@@ -252,9 +252,10 @@ export default function DashboardPage() {
             ) : (
               <div className="space-y-3">
                 {sortedTrainers.map((trainer, idx) => {
-                  const maxClients = sortedTrainers[0]?.clientIds.length || 1
-                  const pct = maxClients > 0 ? (trainer.clientIds.length / maxClients) * 100 : 0
-                  const isOverloaded = trainer.clientIds.length >= 15
+                  const maxClients = sortedTrainers[0]?.clientIds?.length || 1
+                  const clientCount = trainer.clientIds?.length ?? 0
+                  const pct = maxClients > 0 ? (clientCount / maxClients) * 100 : 0
+                  const isOverloaded = clientCount >= 15
                   return (
                     <div
                       key={trainer.id}
@@ -272,7 +273,7 @@ export default function DashboardPage() {
                           )}
                         </div>
                         <span className="text-sm font-bold text-[#f4f4f5]">
-                          {trainer.clientIds.length}
+                          {clientCount}
                           <span className="text-xs font-normal text-[#71717a] ml-1">clients</span>
                         </span>
                       </div>
@@ -317,7 +318,7 @@ export default function DashboardPage() {
                   className="flex items-center gap-3 px-3 py-2.5 bg-[#27272a] rounded-lg"
                 >
                   <div className="w-8 h-8 rounded-full bg-[#18181b] flex items-center justify-center text-xs font-bold text-[#D1FF26] shrink-0">
-                    {booking.userName.charAt(0).toUpperCase()}
+                    {(booking.userName || '?').charAt(0).toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-[#f4f4f5] truncate">{booking.userName}</p>

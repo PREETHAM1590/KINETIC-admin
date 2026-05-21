@@ -5,9 +5,13 @@ import { useAuth } from '@/components/AuthProvider'
 import { KineticCard } from '@/components/KineticCard'
 import { StatCard } from '@/components/StatCard'
 import { subscribeToMembers, updateMember } from '@/lib/firestore'
+import { getFunctions, httpsCallable } from 'firebase/functions'
+import app from '@/lib/firebase'
 import { calculateMRR } from '@/lib/analytics'
 import { formatDate, cn } from '@/lib/utils'
 import type { Member, MembershipTier, MembershipStatus } from '@/types'
+import { AddMemberDialog } from '@/components/AddMemberDialog'
+import { MemberDetailDialog } from '@/components/MemberDetailDialog'
 import {
   Search,
   MoreVertical,
@@ -20,6 +24,8 @@ import {
   Users,
   IndianRupee,
   TrendingUp,
+  UserPlus,
+  KeyRound,
 } from 'lucide-react'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -30,6 +36,7 @@ type FilterTab = 'all' | MembershipStatus
 
 const TIER_BADGE: Record<MembershipTier, string> = {
   basic: 'bg-zinc-800 text-zinc-300 border border-zinc-700',
+  standard: 'bg-purple-950 text-purple-300 border border-purple-800',
   premium: 'bg-blue-950 text-blue-300 border border-blue-800',
   elite: 'bg-[#D1FF26]/10 text-[#D1FF26] border border-[#D1FF26]/30',
 }
@@ -50,6 +57,7 @@ const STATUS_LABEL: Record<MembershipStatus, string> = {
 
 const TIER_LABEL: Record<MembershipTier, string> = {
   basic: 'Basic',
+  standard: 'Standard',
   premium: 'Premium',
   elite: 'Elite',
 }
@@ -137,6 +145,23 @@ function RowActions({ member, gymId, onAction }: RowActionsProps) {
     }
   }
 
+  async function handleResetPassword() {
+    setLoading(true)
+    try {
+      const functions = getFunctions(app, 'us-central1')
+      const triggerPasswordReset = httpsCallable<{ gymId: string; email: string }, { success: boolean; message: string }>(functions, 'triggerPasswordReset')
+      await triggerPasswordReset({ gymId, email: member.email })
+      alert(`Password reset email sent to ${member.email}`)
+      onAction()
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to send reset email'
+      alert(msg)
+    } finally {
+      setLoading(false)
+      setOpen(false)
+    }
+  }
+
   async function handleChangeTier() {
     if (pendingTier === member.membershipTier) {
       setChangingTier(false)
@@ -174,6 +199,7 @@ function RowActions({ member, gymId, onAction }: RowActionsProps) {
                 className="w-full bg-[#27272a] text-[#f4f4f5] border border-[#3f3f46] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#D1FF26]"
               >
                 <option value="basic">Basic</option>
+                <option value="standard">Standard</option>
                 <option value="premium">Premium</option>
                 <option value="elite">Elite</option>
               </select>
@@ -224,6 +250,14 @@ function RowActions({ member, gymId, onAction }: RowActionsProps) {
                   Pause Membership
                 </button>
               )}
+              <div className="border-t border-[#27272a] my-1" />
+              <button
+                onClick={(e) => { e.stopPropagation(); handleResetPassword() }}
+                className="flex items-center gap-2.5 w-full px-3 py-2.5 text-sm text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
+              >
+                <KeyRound className="w-4 h-4 text-purple-400" />
+                Reset Password
+              </button>
             </>
           )}
         </div>
@@ -242,6 +276,8 @@ export default function MembershipsPage() {
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<FilterTab>('all')
   const [search, setSearch] = useState('')
+  const [showAddDialog, setShowAddDialog] = useState(false)
+  const [selectedMember, setSelectedMember] = useState<Member | null>(null)
 
   useEffect(() => {
     if (!user?.gymId) return
@@ -292,10 +328,33 @@ export default function MembershipsPage() {
       <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6 pb-10">
 
         {/* ── Header ── */}
-        <div>
-          <h1 className="text-2xl font-black italic text-[#f4f4f5] tracking-tight">Memberships</h1>
-          <p className="text-sm text-[#71717a] mt-0.5">{members.length} total members</p>
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-black italic text-[#f4f4f5] tracking-tight">Memberships</h1>
+            <p className="text-sm text-[#71717a] mt-0.5">{members.length} total members</p>
+          </div>
+          <button
+            onClick={() => setShowAddDialog(true)}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-[#D1FF26] text-black hover:bg-[#c5f020] transition-colors"
+          >
+            <UserPlus className="w-4 h-4" />
+            Add Member
+          </button>
         </div>
+
+        {user?.gymId && (
+          <AddMemberDialog
+            open={showAddDialog}
+            onClose={() => setShowAddDialog(false)}
+            gymId={user.gymId}
+          />
+        )}
+
+        <MemberDetailDialog
+          open={!!selectedMember}
+          onClose={() => setSelectedMember(null)}
+          member={selectedMember}
+        />
 
         {/* ── Revenue summary ── */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -393,7 +452,8 @@ export default function MembershipsPage() {
                   {filtered.map((member) => (
                     <tr
                       key={member.id}
-                      className="border-b border-[#27272a] hover:bg-[#1c1c1f] transition-colors"
+                      onClick={() => setSelectedMember(member)}
+                      className="border-b border-[#27272a] hover:bg-[#1c1c1f] transition-colors cursor-pointer"
                     >
                       {/* Member */}
                       <td className="px-4 py-3 whitespace-nowrap">

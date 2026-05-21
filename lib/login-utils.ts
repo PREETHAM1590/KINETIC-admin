@@ -1,48 +1,70 @@
-/**
- * Resolves the post-login redirect path from a raw `next` query param value.
- *
- * Only allows in-app same-origin routes to prevent open-redirect attacks:
- * - null / empty -> /dashboard
- * - external URL -> /dashboard  (e.g. http://evil.com)
- * - protocol-relative -> /dashboard  (e.g. //evil.com)
- * - slash/backslash encoded separators -> /dashboard
- * - valid in-app path → returned as-is
- */
-const SAFE_DEFAULT_PATH = '/dashboard'
-const INTERNAL_BASE_ORIGIN = 'https://kinetic.local'
+const ALLOWED_PATH_PREFIXES = [
+  "/dashboard",
+  "/settings",
+  "/gym",
+  "/members",
+  "/memberships",
+  "/sessions",
+  "/analytics",
+  "/privacy",
+  "/bookings",
+  "/trainers",
+  "/entry",
+];
 
-function hasUnsafeSeparators(value: string): boolean {
-  const lowered = value.toLowerCase()
-  return value.includes('\\') || lowered.includes('%2f') || lowered.includes('%5c')
+function isExternalLike(value: string): boolean {
+  return /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value) || value.startsWith("//") || value.startsWith("\\");
 }
 
-export function resolveNextPath(nextPath: string | null): string {
-  if (!nextPath) return SAFE_DEFAULT_PATH
+function hasEncodedSlashBypass(value: string): boolean {
+  const lowered = value.toLowerCase();
+  return lowered.includes("%2f") || lowered.includes("%5c") || value.includes("\\");
+}
 
-  const candidate = nextPath.trim()
-  if (!candidate || hasUnsafeSeparators(candidate)) {
-    return SAFE_DEFAULT_PATH
+export function resolveNextPath(next: string | null | undefined): string {
+  const trimmed = typeof next === "string" ? next.trim() : "";
+  if (!trimmed) {
+    return "/dashboard";
   }
 
-  if (!candidate.startsWith('/')) {
-    return SAFE_DEFAULT_PATH
+  if (isExternalLike(trimmed)) {
+    return "/dashboard";
   }
 
-  let parsed: URL
+  if (!trimmed.startsWith("/")) {
+    return "/dashboard";
+  }
+
+  if (hasEncodedSlashBypass(trimmed)) {
+    return "/dashboard";
+  }
+
+  const pathname = trimmed.split("?")[0].split("#")[0];
+  if (pathname === "/") {
+    return "/";
+  }
+
+  const allowed = ALLOWED_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  return allowed ? trimmed : "/dashboard";
+}
+
+export function sanitizeRedirectUrl(next: string | null, appOrigin: string): string {
+  if (!next) {
+    return "/dashboard";
+  }
+
   try {
-    parsed = new URL(candidate, INTERNAL_BASE_ORIGIN)
+    const parsed = new URL(next, appOrigin);
+    if (parsed.origin !== appOrigin) {
+      return "/dashboard";
+    }
+    return resolveNextPath(`${parsed.pathname}${parsed.search}${parsed.hash}`);
   } catch {
-    return SAFE_DEFAULT_PATH
+    return resolveNextPath(next);
   }
+}
 
-  if (parsed.origin !== INTERNAL_BASE_ORIGIN) {
-    return SAFE_DEFAULT_PATH
-  }
-
-  const resolvedPath = `${parsed.pathname}${parsed.search}${parsed.hash}`
-  if (!resolvedPath.startsWith('/') || resolvedPath.startsWith('//')) {
-    return SAFE_DEFAULT_PATH
-  }
-
-  return resolvedPath
+export function validatePostAuthRedirect(next: unknown): string {
+  const nextStr = typeof next === "string" ? next : null;
+  return resolveNextPath(nextStr);
 }

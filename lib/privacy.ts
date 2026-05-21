@@ -12,6 +12,16 @@ import type {
   DsarExportRecord,
 } from '@/types'
 
+const MAX_HISTORY_LIMIT = 100
+const DEFAULT_HISTORY_LIMIT = 20
+
+function normalizeHistoryLimit(take: number): number {
+  if (!Number.isFinite(take)) return DEFAULT_HISTORY_LIMIT
+  const normalized = Math.trunc(take)
+  if (normalized < 1) return 1
+  return Math.min(normalized, MAX_HISTORY_LIMIT)
+}
+
 export interface ConsentHistoryEntry {
   id: string
   changedAt: number | null
@@ -27,9 +37,10 @@ export interface PrivacyPanelData {
   consentHistory: ConsentHistoryEntry[]
 }
 
-export async function listConsentHistory(uid: string, take = 20): Promise<ConsentHistoryEntry[]> {
+export async function listConsentHistory(uid: string, take = DEFAULT_HISTORY_LIMIT): Promise<ConsentHistoryEntry[]> {
+  const safeLimit = normalizeHistoryLimit(take)
   const ref = collection(db, `users/${uid}/privacy/consent/history`)
-  const q = query(ref, orderBy('changedAt', 'desc'), limit(take))
+  const q = query(ref, orderBy('changedAt', 'desc'), limit(safeLimit))
   const snap = await getDocs(q)
 
   return snap.docs.map((docSnap) => {
@@ -54,8 +65,8 @@ export async function loadPrivacyPanelData(uid: string): Promise<PrivacyPanelDat
   const [consent, deletion, exports, consentHistory] = await Promise.all([
     getUserConsentRecord(uid),
     getUserDeletionStatus(uid),
-    listUserDsarExports(uid, 20),
-    listConsentHistory(uid, 20),
+    listUserDsarExports(uid, DEFAULT_HISTORY_LIMIT),
+    listConsentHistory(uid, DEFAULT_HISTORY_LIMIT),
   ])
 
   return {

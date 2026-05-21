@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "test": "jest",
@@ -25,6 +25,7 @@
     "date-fns": "^4.1.0",
     "es-toolkit": "^1.45.1",
     "firebase": "^10.14.1",
+    "jose": "^6.2.2",
     "lucide-react": "^1.8.0",
     "next": "16.2.3",
     "react": "19.2.4",

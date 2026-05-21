@@ -25,7 +25,7 @@ const serviceSchema = z.object({
   icon: z.string().min(1, 'Icon is required'),
   category: z.enum(['Classes', 'Facilities', 'Trainer Sessions', 'Shop']),
   bookingType: z.enum(['INSTANT', 'APPROVAL', 'PREPAID']),
-  includedInTiers: z.array(z.enum(['basic', 'premium', 'elite'])),
+  includedInTiers: z.array(z.enum(['basic', 'standard', 'premium', 'elite'])),
   payPerUsePrice: z.number().min(0, 'Price must be 0 or more'),
   durationMins: z.number().min(1, 'Duration must be at least 1 minute'),
   capacity: z.number().min(1, 'Capacity must be at least 1'),
@@ -38,7 +38,7 @@ type ServiceFormData = z.infer<typeof serviceSchema>
 
 const CATEGORIES: BookingCategory[] = ['Classes', 'Facilities', 'Trainer Sessions', 'Shop']
 const BOOKING_TYPES: BookingType[] = ['INSTANT', 'APPROVAL', 'PREPAID']
-const TIERS: MembershipTier[] = ['basic', 'premium', 'elite']
+const TIERS: MembershipTier[] = ['basic', 'standard', 'premium', 'elite']
 
 const CATEGORY_COLORS: Record<BookingCategory, string> = {
   Classes: 'bg-blue-950 text-blue-400',
@@ -55,6 +55,7 @@ const BOOKING_TYPE_COLORS: Record<BookingType, string> = {
 
 const TIER_COLORS: Record<MembershipTier, string> = {
   basic: 'bg-[#27272a] text-[#71717a]',
+  standard: 'bg-purple-950 text-purple-400',
   premium: 'bg-blue-950 text-blue-400',
   elite: 'bg-[#D1FF26]/10 text-[#D1FF26]',
 }

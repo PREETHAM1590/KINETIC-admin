@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { signIn } from '@/lib/auth'
+import { resolveNextPath } from '@/lib/login-utils'
 import { Loader2, Dumbbell } from 'lucide-react'
 
 const loginSchema = z.object({
@@ -30,8 +31,7 @@ export default function LoginPage() {
     setError(null)
     try {
       await signIn(data.email, data.password)
-      const next = searchParams.get('next')
-      router.push(next && next.startsWith('/') ? next : '/dashboard')
+      router.push(resolveNextPath(searchParams.get('next')))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed')
     }
@@ -74,7 +74,7 @@ export default function LoginPage() {
               <input
                 {...register('password')}
                 type="password"
-                placeholder="••••••••"
+                placeholder="********"
                 className="w-full px-4 py-2.5 rounded-lg bg-[#27272a] border border-[#3f3f46] text-[#f4f4f5] placeholder-[#52525b] focus:outline-none focus:border-[#D1FF26] focus:ring-1 focus:ring-[#D1FF26] transition"
               />
               {errors.password && (
@@ -94,7 +94,7 @@ export default function LoginPage() {
               className="w-full py-3 rounded-lg bg-[#D1FF26] text-black font-bold text-sm hover:bg-[#bcec1f] active:scale-[0.98] transition disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 mt-2"
             >
               {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isSubmitting ? 'Signing in…' : 'Sign In'}
+              {isSubmitting ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
         </div>

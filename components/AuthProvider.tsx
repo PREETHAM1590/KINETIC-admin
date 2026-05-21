@@ -11,7 +11,12 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue>({ user: null, isLoading: true })
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+interface AuthProviderProps {
+  children: ReactNode
+  nonce?: string
+}
+
+export function AuthProvider({ children, nonce: _nonce }: AuthProviderProps) {
   const [user, setUser] = useState<AdminUser | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 

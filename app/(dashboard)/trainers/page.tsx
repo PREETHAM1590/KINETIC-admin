@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import {
   Star,
   Users,
@@ -15,15 +15,18 @@ import {
   ArrowUp,
   ArrowDown,
   Clock,
+  Trash2,
 } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import {
   subscribeToTrainers,
   subscribeToMembers,
   updateMember,
+  deleteTrainer,
 } from '@/lib/firestore'
 import { KineticCard } from '@/components/KineticCard'
 import { StatCard } from '@/components/StatCard'
+import { AddTrainerDialog } from '@/components/AddTrainerDialog'
 import { cn, formatDate } from '@/lib/utils'
 import type { Trainer, Member } from '@/types'
 
@@ -86,9 +89,10 @@ interface TrainerCardProps {
   unassignedMembers: Member[]
   gymId: string
   onAssigned: () => void
+  onDelete: (trainerId: string) => void
 }
 
-function TrainerCard({ trainer, clients, unassignedMembers, gymId, onAssigned }: TrainerCardProps) {
+function TrainerCard({ trainer, clients, unassignedMembers, gymId, onAssigned, onDelete }: TrainerCardProps) {
   const [expanded, setExpanded] = useState(false)
   const [selectedMemberId, setSelectedMemberId] = useState('')
   const [assigning, setAssigning] = useState(false)
@@ -122,7 +126,7 @@ function TrainerCard({ trainer, clients, unassignedMembers, gymId, onAssigned }:
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-full bg-[#D1FF26]/10 border border-[#D1FF26]/20 flex items-center justify-center shrink-0">
             <span className="text-[#D1FF26] font-bold text-sm">
-              {trainer.name.charAt(0).toUpperCase()}
+              {(trainer.name || '?').charAt(0).toUpperCase()}
             </span>
           </div>
           <div className="min-w-0">
@@ -131,9 +135,19 @@ function TrainerCard({ trainer, clients, unassignedMembers, gymId, onAssigned }:
           </div>
         </div>
 
-        {/* Retention badge */}
-        <div className="shrink-0 px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-400 text-xs font-semibold whitespace-nowrap">
-          {trainer.retentionRate.toFixed(0)}% Retained
+        {/* Retention badge + delete */}
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-400 text-xs font-semibold whitespace-nowrap">
+            {trainer.retentionRate.toFixed(0)}% Retained
+          </div>
+          <button
+            onClick={() => { if (confirm(`Remove ${trainer.name}?`)) onDelete(trainer.id) }}
+            aria-label={`Remove trainer ${trainer.name}`}
+            className="p-1.5 rounded-lg hover:bg-red-950 text-[#52525b] hover:text-red-400 focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:outline-none transition-colors"
+            title="Remove trainer"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
         </div>
       </div>
 
@@ -299,9 +313,16 @@ function PerformanceTable({ trainers, members }: PerformanceTableProps) {
     }
   }
 
+  // Pre-compute client counts in O(members) instead of O(members) per sort comparison
+  const clientCountMap = useMemo(() => {
+    const map = new Map<string, number>()
+    members.forEach(m => { if (m.trainerId) map.set(m.trainerId, (map.get(m.trainerId) ?? 0) + 1) })
+    return map
+  }, [members])
+
   const sorted = [...trainers].sort((a, b) => {
-    const clientsA = members.filter((m) => m.trainerId === a.id).length
-    const clientsB = members.filter((m) => m.trainerId === b.id).length
+    const clientsA = clientCountMap.get(a.id) ?? 0
+    const clientsB = clientCountMap.get(b.id) ?? 0
 
     let diff = 0
     if (sortKey === 'name') diff = a.name.localeCompare(b.name)
@@ -433,6 +454,7 @@ export default function TrainersPage() {
   const [members, setMembers] = useState<Member[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [showAddDialog, setShowAddDialog] = useState(false)
 
   useEffect(() => {
     if (!user?.gymId) return
@@ -483,7 +505,7 @@ export default function TrainersPage() {
 
   // ── Derived stats ─────────────────────────────────────────────────────────────
 
-  const totalClients = trainers.reduce((sum, t) => sum + t.clientIds.length, 0)
+  const totalClients = trainers.reduce((sum, t) => sum + (t.clientIds?.length ?? 0), 0)
   const avgClientLoad = trainers.length > 0 ? totalClients / trainers.length : 0
   const avgRating =
     trainers.length > 0
@@ -495,12 +517,27 @@ export default function TrainersPage() {
   return (
     <div className="p-4 md:p-6 space-y-8 min-h-screen">
       {/* Page header */}
-      <div>
-        <h1 className="text-2xl font-black italic text-[#f4f4f5] tracking-tight">Trainers</h1>
-        <p className="text-sm text-[#71717a] mt-1">
-          {trainers.length} trainer{trainers.length !== 1 ? 's' : ''} · {totalClients} total clients
-        </p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-black italic text-[#f4f4f5] tracking-tight">Trainers</h1>
+          <p className="text-sm text-[#71717a] mt-1">
+            {trainers.length} trainer{trainers.length !== 1 ? 's' : ''} · {totalClients} total clients
+          </p>
+        </div>
+        <button
+          onClick={() => setShowAddDialog(true)}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-[#D1FF26] text-black hover:bg-[#c5f020] transition-colors"
+        >
+          <UserPlus className="w-4 h-4" />
+          Add Trainer
+        </button>
       </div>
+
+      <AddTrainerDialog
+        open={showAddDialog}
+        onClose={() => setShowAddDialog(false)}
+        gymId={user.gymId}
+      />
 
       {/* Stats row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -600,6 +637,7 @@ export default function TrainersPage() {
                   unassignedMembers={unassignedMembers}
                   gymId={user.gymId}
                   onAssigned={handleAssigned}
+                  onDelete={(id) => deleteTrainer(user.gymId, id)}
                 />
               )
             })}

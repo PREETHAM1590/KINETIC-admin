@@ -15,6 +15,10 @@ import {
   updateBranchStatus,
   updateNotificationPreferences,
   subscribeToGymBranding,
+  subscribeToMembers,
+  getUserConsentRecord,
+  getUserDeletionStatus,
+  listUserDsarExports,
 } from '@/lib/firestore'
 import { useAuth } from '@/components/AuthProvider'
 import { KineticCard } from '@/components/KineticCard'
@@ -39,6 +43,10 @@ import type {
   MembershipTierConfig,
   Branch,
   NotificationPreferences,
+  Member,
+  UserConsentRecord,
+  DeletionStatusRecord,
+  DsarExportRecord,
 } from '@/types'
 
 // ─── Zod Schemas ──────────────────────────────────────────────────────────────
@@ -164,6 +172,7 @@ export default function SettingsPage() {
     { value: 'tiers', label: 'Tiers', icon: CreditCard },
     { value: 'notifications', label: 'Notifications', icon: Bell },
     { value: 'branches', label: 'Branches', icon: Building2 },
+    { value: 'privacy', label: 'Privacy', icon: ShieldAlert },
     { value: 'admins', label: 'Admin Users', icon: Users },
   ]
 
@@ -205,6 +214,9 @@ export default function SettingsPage() {
         </Tabs.Content>
         <Tabs.Content value="branches">
           <BranchesTab gymId={user.gymId} />
+        </Tabs.Content>
+        <Tabs.Content value="privacy">
+          <PrivacyOpsTab gymId={user.gymId} />
         </Tabs.Content>
         <Tabs.Content value="admins">
           <AdminUsersTab user={user} />
@@ -823,8 +835,195 @@ function BranchesTab({ gymId }: { gymId: string }) {
   )
 }
 
-// ─── Admin Users Tab ──────────────────────────────────────────────────────────
+// ─── Privacy Tab ──────────────────────────────────────────────────────────────
 
+function PrivacyOpsTab({ gymId }: { gymId: string }) {
+  const [members, setMembers] = useState<Member[]>([])
+  const [selectedUid, setSelectedUid] = useState('')
+  const [consent, setConsent] = useState<UserConsentRecord | null>(null)
+  const [deletionStatus, setDeletionStatus] = useState<DeletionStatusRecord | null>(null)
+  const [exports, setExports] = useState<DsarExportRecord[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const unsub = subscribeToMembers(
+      gymId,
+      (data) => setMembers(data),
+      [],
+      (err) => setError(err.message)
+    )
+    return unsub
+  }, [gymId])
+
+  async function loadPrivacySnapshot(uidOverride?: string) {
+    const uid = (uidOverride ?? selectedUid).trim()
+    if (!uid) {
+      setError('Select or enter a user UID to inspect privacy state.')
+      return
+    }
+
+    setLoading(true)
+    setError(null)
+    try {
+      const [consentData, deletionData, exportData] = await Promise.all([
+        getUserConsentRecord(uid),
+        getUserDeletionStatus(uid),
+        listUserDsarExports(uid),
+      ])
+      setConsent(consentData)
+      setDeletionStatus(deletionData)
+      setExports(exportData)
+      setSelectedUid(uid)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load privacy snapshot')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const memberOptions = [...members]
+    .filter((member) => Boolean(member.userId))
+    .sort((a, b) => a.name.localeCompare(b.name))
+
+  const formatTs = (value?: number | null) =>
+    typeof value === 'number' ? new Date(value).toLocaleString() : 'Not available'
+
+  return (
+    <div className="space-y-5 max-w-4xl">
+      <KineticCard className="space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-[#f4f4f5]">Privacy Operations</h2>
+          <p className="text-xs text-[#71717a] mt-1">
+            Inspect consent, deletion lifecycle status, and DSAR export runs for member accounts.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+          <div className="lg:col-span-2 space-y-1.5">
+            <label className="text-xs font-medium text-[#71717a]">Member Account</label>
+            <select
+              value={selectedUid}
+              onChange={(e) => setSelectedUid(e.target.value)}
+              className={inputCls}
+            >
+              <option value="">Select a member</option>
+              {memberOptions.map((member) => (
+                <option key={member.id} value={member.userId}>
+                  {member.name} ({member.userId})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-[#71717a]">Manual UID</label>
+            <input
+              value={selectedUid}
+              onChange={(e) => setSelectedUid(e.target.value)}
+              placeholder="Enter Firebase UID"
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => loadPrivacySnapshot()}
+            disabled={loading}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#D1FF26] text-black font-semibold rounded-xl text-sm hover:bg-[#c5f020] disabled:opacity-50 transition-colors"
+          >
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldAlert className="w-4 h-4" />}
+            Load Privacy Snapshot
+          </button>
+          <p className="text-xs text-[#52525b]">Reads from Firestore compliance records.</p>
+        </div>
+
+        {error && (
+          <div className="flex items-center gap-2 p-3 bg-red-950 border border-red-800 rounded-xl text-red-400 text-sm">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            {error}
+          </div>
+        )}
+      </KineticCard>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <KineticCard className="space-y-3">
+          <h3 className="text-sm font-semibold text-[#f4f4f5]">Consent Snapshot</h3>
+          {consent ? (
+            <div className="space-y-2 text-sm text-[#f4f4f5]">
+              <p>Analytics: <span className="text-[#71717a]">{consent.analyticsEnabled ? 'Enabled' : 'Disabled'}</span></p>
+              <p>Marketing: <span className="text-[#71717a]">{consent.marketingEnabled ? 'Enabled' : 'Disabled'}</span></p>
+              <p>Crash Reporting: <span className="text-[#71717a]">{consent.crashReportingEnabled ? 'Enabled' : 'Disabled'}</span></p>
+              <p>Version: <span className="text-[#71717a]">{consent.version}</span></p>
+              <p>Updated: <span className="text-[#71717a]">{formatTs(consent.updatedAt)}</span></p>
+            </div>
+          ) : (
+            <p className="text-xs text-[#71717a]">No consent record found for selected UID.</p>
+          )}
+        </KineticCard>
+
+        <KineticCard className="space-y-3">
+          <h3 className="text-sm font-semibold text-[#f4f4f5]">Deletion Lifecycle</h3>
+          {deletionStatus ? (
+            <div className="space-y-2 text-sm text-[#f4f4f5]">
+              <p>Status: <span className="text-[#71717a]">{deletionStatus.status}</span></p>
+              <p>Run ID: <span className="text-[#71717a]">{deletionStatus.runId ?? 'Not available'}</span></p>
+              <p>Backend Cleared: <span className="text-[#71717a]">{formatTs(deletionStatus.backendClearedAt)}</span></p>
+              <p>Completed: <span className="text-[#71717a]">{formatTs(deletionStatus.completedAt)}</span></p>
+              <p>
+                Required Surfaces:{' '}
+                <span className="text-[#71717a]">
+                  {deletionStatus.requiredClientSurfaces?.length
+                    ? deletionStatus.requiredClientSurfaces.join(', ')
+                    : 'None'}
+                </span>
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-[#71717a]">No deletion status record found for selected UID.</p>
+          )}
+        </KineticCard>
+      </div>
+
+      <KineticCard>
+        <h3 className="text-sm font-semibold text-[#f4f4f5] mb-3">Recent DSAR Exports</h3>
+        {exports.length === 0 ? (
+          <p className="text-xs text-[#71717a]">No export records found for this account.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-[#71717a] border-b border-[#27272a]">
+                  <th className="py-2 pr-4 font-medium">Export ID</th>
+                  <th className="py-2 pr-4 font-medium">Status</th>
+                  <th className="py-2 pr-4 font-medium">Format</th>
+                  <th className="py-2 pr-4 font-medium">Requested</th>
+                  <th className="py-2 font-medium">Size</th>
+                </tr>
+              </thead>
+              <tbody>
+                {exports.map((record) => (
+                  <tr key={record.id} className="border-b border-[#27272a]/60 text-[#f4f4f5]">
+                    <td className="py-2 pr-4 font-mono text-xs">{record.id}</td>
+                    <td className="py-2 pr-4">{record.status}</td>
+                    <td className="py-2 pr-4 uppercase">{record.format}</td>
+                    <td className="py-2 pr-4 text-[#71717a]">{formatTs(record.requestedAt)}</td>
+                    <td className="py-2 text-[#71717a]">
+                      {typeof record.sizeBytes === 'number' ? `${record.sizeBytes} B` : 'N/A'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </KineticCard>
+    </div>
+  )
+}
+
+// ─── Admin Users Tab ──────────────────────────────────────────────────────────
 interface AdminUser {
   uid: string
   email: string
@@ -860,7 +1059,7 @@ function AdminUsersTab({ user }: { user: AdminUser }) {
         <KineticCard className="flex items-center gap-4">
           <div className="w-10 h-10 rounded-full bg-[#D1FF26]/10 flex items-center justify-center shrink-0">
             <span className="text-sm font-bold text-[#D1FF26]">
-              {(user.displayName ?? user.email).charAt(0).toUpperCase()}
+              {(user.displayName ?? user.email ?? '?').charAt(0).toUpperCase()}
             </span>
           </div>
           <div className="flex-1 min-w-0">
@@ -905,3 +1104,12 @@ function AdminUsersTab({ user }: { user: AdminUser }) {
     </div>
   )
 }
+
+
+
+
+
+
+
+
+

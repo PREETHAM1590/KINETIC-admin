@@ -19,14 +19,14 @@ const CATEGORIES: [BookingCategory, ...BookingCategory[]] = [
   'Shop',
 ]
 const BOOKING_TYPES: [BookingType, ...BookingType[]] = ['INSTANT', 'APPROVAL', 'PREPAID']
-const TIERS: MembershipTier[] = ['basic', 'premium', 'elite']
+const TIERS: MembershipTier[] = ['basic', 'standard', 'premium', 'elite']
 
 const schema = z.object({
   name: z.string().min(1, 'Name is required'),
   icon: z.string().min(1, 'Icon is required'),
   category: z.enum(CATEGORIES),
   bookingType: z.enum(BOOKING_TYPES),
-  includedInTiers: z.array(z.enum(['basic', 'premium', 'elite'] as [MembershipTier, ...MembershipTier[]])),
+  includedInTiers: z.array(z.enum(['basic', 'standard', 'premium', 'elite'] as [MembershipTier, ...MembershipTier[]])),
   payPerUsePrice: z.coerce.number().min(0, 'Must be ≥ 0'),
   durationMins: z.coerce.number().min(1, 'Must be ≥ 1 min'),
   capacity: z.coerce.number().min(1, 'Must be ≥ 1'),

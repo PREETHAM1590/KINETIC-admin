@@ -1,0 +1,15 @@
+node_modules
+.next
+.git
+.github
+.env.local
+.env.development.local
+.env.test.local
+*.md
+coverage
+tests
+__tests__
+jest.config.ts
+tsconfig.test.json
+.gitnexus
+.claude

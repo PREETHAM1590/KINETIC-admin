@@ -251,7 +251,7 @@ export default function EntryPage() {
                   className="flex items-center gap-3 p-3 bg-[#27272a] rounded-xl"
                 >
                   <div className="w-9 h-9 rounded-full bg-[#18181b] flex items-center justify-center shrink-0 text-sm font-bold text-[#71717a]">
-                    {member.name.charAt(0).toUpperCase()}
+                    {(member.name || '?').charAt(0).toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-[#f4f4f5] truncate">{member.name}</p>
@@ -320,7 +320,7 @@ export default function EntryPage() {
                     className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-[#3f3f46] transition-colors"
                   >
                     <div className="w-8 h-8 rounded-full bg-[#18181b] flex items-center justify-center text-xs font-bold text-[#71717a] shrink-0">
-                      {m.name.charAt(0).toUpperCase()}
+                      {(m.name || '?').charAt(0).toUpperCase()}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-[#f4f4f5] truncate">{m.name}</p>
@@ -347,7 +347,7 @@ export default function EntryPage() {
             {selectedMember && (
               <div className="flex items-center gap-3 p-3 bg-[#D1FF26]/5 border border-[#D1FF26]/20 rounded-xl mb-4">
                 <div className="w-9 h-9 rounded-full bg-[#D1FF26]/10 flex items-center justify-center text-sm font-bold text-[#D1FF26] shrink-0">
-                  {selectedMember.name.charAt(0).toUpperCase()}
+                  {(selectedMember.name || '?').charAt(0).toUpperCase()}
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-[#f4f4f5]">{selectedMember.name}</p>

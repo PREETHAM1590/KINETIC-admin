@@ -16,7 +16,7 @@ export interface GymStats {
 }
 
 export interface StreamState<T> {
-  data: T
+  data: NonNullable<T>
   isLoading: boolean
   error: string | null
 }
@@ -47,7 +47,11 @@ export interface GymDataState {
   streamErrors: Record<keyof GymStreamsState, string | null>
 }
 
-export function createStreamState<T>(data: T, isLoading = true, error: string | null = null): StreamState<T> {
+export function createStreamState<T>(
+  data: NonNullable<T>,
+  isLoading = true,
+  error: string | null = null
+): StreamState<T> {
   return { data, isLoading, error }
 }
 
