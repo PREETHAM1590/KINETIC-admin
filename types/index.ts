@@ -15,7 +15,7 @@ export interface GymBranding {
   tagline: string
 }
 
-export type MembershipTier = 'basic' | 'premium' | 'elite'
+export type MembershipTier = 'basic' | 'standard' | 'premium' | 'elite'
 export type MembershipStatus = 'active' | 'expiring_soon' | 'paused' | 'expired'
 
 export interface Member {
@@ -34,6 +34,7 @@ export interface Member {
   lastVisitMs: number
   billingPeriod: 'monthly' | 'annual'
   price: number
+  streakDays?: number
 }
 
 export interface Trainer {

@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore'
 
 import { db } from './firebase'
+import { toMs } from './utils'
 
 
 
@@ -150,7 +151,19 @@ export function subscribeToMembers(
 
     (snap) => {
 
-      const members = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Member))
+      const members = snap.docs.map((d) => {
+        const raw = d.data()
+        return {
+          id: d.id,
+          ...raw,
+          name: raw.name ?? '',
+          email: raw.email ?? '',
+          joinDate: toMs(raw.joinDate),
+          expiryMs: toMs(raw.expiryMs),
+          lastVisitMs: toMs(raw.lastVisitMs),
+          pausedUntilMs: raw.pausedUntilMs ? toMs(raw.pausedUntilMs) : undefined,
+        } as Member
+      })
 
       callback(members)
 
@@ -170,6 +183,12 @@ export async function updateMember(gymId: string, memberId: string, data: Partia
 
   await updateDoc(ref, data as DocumentData)
 
+}
+
+export async function createMember(gymId: string, data: Omit<Member, 'id'>) {
+  const ref = collection(db, `gyms/${gymId}/members`)
+  const docRef = await addDoc(ref, data)
+  return docRef.id
 }
 
 
@@ -194,7 +213,20 @@ export function subscribeToTrainers(
 
     (snap) => {
 
-      const trainers = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Trainer))
+      const trainers = snap.docs.map((d) => {
+        const raw = d.data()
+        return {
+          id: d.id,
+          ...raw,
+          name: raw.name ?? '',
+          email: raw.email ?? '',
+          clientIds: raw.clientIds ?? [],
+          specialization: raw.specialization ?? [],
+          rating: raw.rating ?? 0,
+          retentionRate: raw.retentionRate ?? 0,
+          lastLoginMs: raw.lastLoginMs ? toMs(raw.lastLoginMs) : undefined,
+        } as Trainer
+      })
 
       callback(trainers)
 
@@ -214,6 +246,17 @@ export async function updateTrainer(gymId: string, trainerId: string, data: Part
 
   await updateDoc(ref, data as DocumentData)
 
+}
+
+export async function createTrainer(gymId: string, data: Omit<Trainer, 'id'>) {
+  const ref = collection(db, `gyms/${gymId}/trainers`)
+  const docRef = await addDoc(ref, data)
+  return docRef.id
+}
+
+export async function deleteTrainer(gymId: string, trainerId: string) {
+  const ref = doc(db, `gyms/${gymId}/trainers/${trainerId}`)
+  await deleteDoc(ref)
 }
 
 
@@ -312,7 +355,15 @@ export function subscribeToBookings(
 
         const data = d.data()
 
-        return { id: d.id, ...data, status: normalizeBookingStatus(data.status ?? '') } as Booking
+        return {
+          id: d.id,
+          ...data,
+          userName: data.userName ?? 'Unknown',
+          serviceName: data.serviceName ?? '',
+          slotTime: toMs(data.slotTime),
+          createdAt: toMs(data.createdAt),
+          status: normalizeBookingStatus(data.status ?? ''),
+        } as Booking
 
       })
 
@@ -356,15 +407,24 @@ export function subscribeToConversations(
 
 ) {
 
-  const ref = collection(db, `gyms/${gymId}/conversations`)
+  // Conversations are stored at top-level /conversations/{conversationId} with a gymId field.
+  // The admin role has read access (see Firestore rules). Filter by gymId to scope to this gym.
+  const ref = collection(db, 'conversations')
 
-  const q = query(ref, orderBy('lastMessageAt', 'desc'))
+  const q = query(ref, where('gymId', '==', gymId), orderBy('lastMessageAt', 'desc'))
 
   return onSnapshot(q,
 
     (snap) => {
 
-      const threads = snap.docs.map((d) => ({ id: d.id, ...d.data() } as ConversationThread))
+      const threads = snap.docs.map((d) => {
+        const raw = d.data()
+        return {
+          id: d.id,
+          ...raw,
+          lastMessageAt: toMs(raw.lastMessageAt),
+        } as ConversationThread
+      })
 
       callback(threads)
 
@@ -412,7 +472,16 @@ export async function getAnalyticsRange(
 
 // ─── Attendance ───────────────────────────────────────────────────────────────
 
-
+export async function getRecentAttendance(
+  gymId: string,
+  days = 30
+): Promise<{ entryTime: number }[]> {
+  const since = Date.now() - days * 86_400_000
+  const ref = collection(db, `gyms/${gymId}/attendance`)
+  const q = query(ref, where('entryTime', '>=', since), orderBy('entryTime', 'desc'))
+  const snap = await getDocs(q)
+  return snap.docs.map((d) => ({ entryTime: toMs(d.data().entryTime) }))
+}
 
 export function subscribeToTodayAttendance(
 
@@ -434,7 +503,15 @@ export function subscribeToTodayAttendance(
 
     (snap) => {
 
-      const entries = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AttendanceEntry))
+      const entries = snap.docs.map((d) => {
+        const raw = d.data()
+        return {
+          ...raw,
+          id: d.id,
+          entryTime: toMs(raw.entryTime),
+          memberName: raw.memberName ?? '',
+        } as unknown as AttendanceEntry
+      })
 
       callback(entries)
 
